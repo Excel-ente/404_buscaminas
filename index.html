@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>404 | Buscaminas</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#151924; --ink:#d7dbe7; --muted:#9aa3b2;
+    --accent:#4ade80; --danger:#ef4444; --warn:#f59e0b; --grid:#1d2331;
+    --cell:#161b27; --cell-hover:#1b2130; --revealed:#0e1422;
+    --mine:#ef4444; --flag:#f59e0b; --ok:#22c55e;
+    --cell-size:34px; --radius:10px; --shadow:0 8px 24px rgba(0,0,0,.25);
+    --gap:6px;
+  }
+  /* Tema claro */
+  html[data-theme="light"]{
+    --bg:#eef2f7; --panel:#ffffff; --ink:#0f172a; --muted:#475569;
+    --accent:#16a34a; --danger:#b91c1c; --warn:#b45309; --grid:#f1f5f9;
+    --cell:#f1f5f9; --cell-hover:#e2e8f0; --revealed:#e7eef8;
+    --mine:#b91c1c; --flag:#b45309; --ok:#15803d;
+  }
+
+  *{ box-sizing:border-box; }
+  body{
+    margin:0; background:linear-gradient(120deg,var(--bg) 0%,var(--bg) 100%);
+    color:var(--ink); font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Helvetica Neue",Arial;
+    min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:24px;
+  }
+  .wrap{ width:100%; max-width:1100px; display:grid; gap:18px; }
+  .card{
+    background:var(--panel); border-radius:var(--radius); box-shadow:var(--shadow);
+    border:1px solid color-mix(in oklab, var(--ink) 15%, transparent); overflow:hidden;
+  }
+  header{
+    padding:20px; display:flex; gap:14px; align-items:center; justify-content:space-between; flex-wrap:wrap;
+    background:linear-gradient(180deg,color-mix(in oklab,var(--panel) 88%, #000) , color-mix(in oklab,var(--panel) 94%, #000));
+  }
+  .title{ display:flex; flex-direction:column; gap:4px; }
+  .title h1{ margin:0; font-size:18px; letter-spacing:.4px; }
+  .subtitle{ color:var(--muted); font-size:13px; }
+  .controls{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  select,button{
+    background:var(--grid); color:var(--ink); border:1px solid color-mix(in oklab, var(--ink) 18%, transparent);
+    border-radius:10px; padding:8px 12px; font-size:14px; cursor:pointer;
+  }
+  button:hover{ filter:brightness(1.05); }
+  .stats{ display:flex; gap:14px; font-variant-numeric:tabular-nums; }
+  .pill{ background:color-mix(in oklab, var(--panel) 85%, #000); border:1px solid color-mix(in oklab, var(--ink) 16%, transparent); border-radius:999px; padding:6px 10px; }
+  .pill span{ color:var(--muted); margin-left:6px; }
+  .board{
+    padding:18px; overflow:auto; /* respaldo si igual no entra */
+    background:
+      radial-gradient(1200px 400px at 20% -10%,color-mix(in oklab, var(--accent) 25%, transparent),transparent),
+      radial-gradient(700px 300px at 110% 10%,color-mix(in oklab, var(--ink) 10%, transparent),transparent);
+  }
+  .grid{
+    display:grid; gap:var(--gap); background:color-mix(in oklab, var(--panel) 70%, #000);
+    padding:12px; border-radius:12px; border:1px solid color-mix(in oklab, var(--ink) 15%, transparent);
+    width:fit-content; /* para que el overflow funcione prolijo */
+  }
+  .cell{
+    width:var(--cell-size); height:var(--cell-size); display:grid; place-items:center;
+    user-select:none; -webkit-user-select:none; font-weight:600; font-size:14px;
+    background:var(--cell); border:1px solid color-mix(in oklab, var(--ink) 18%, transparent); border-radius:8px; cursor:pointer;
+    transition:background .08s, transform .02s;
+  }
+  .cell:hover{ background:var(--cell-hover); }
+  .cell:active{ transform:translateY(1px); }
+  .cell.revealed{ background:var(--revealed); border-color:color-mix(in oklab, var(--ink) 14%, transparent); cursor:default; }
+  .cell.flag::after{ content:"🚩"; font-size:16px; }
+  .cell.mine.revealed{ background:color-mix(in oklab, var(--danger) 20%, transparent); }
+  .num0{ color:#94a3b8; }
+  .num1{ color:#2563eb; }
+  .num2{ color:#059669; }
+  .num3{ color:#dc2626; }
+  .num4{ color:#7c3aed; }
+  .num5{ color:#b45309; }
+  .num6{ color:#0891b2; }
+  .num7{ color:#be123c; }
+  .num8{ color:#111827; }
+
+  .status{
+    padding:14px 18px; display:flex; gap:10px; align-items:center; justify-content:space-between; border-top:1px solid color-mix(in oklab, var(--ink) 14%, transparent);
+    background:color-mix(in oklab, var(--panel) 92%, #000);
+  }
+  .msg{ font-size:14px; color:var(--muted); }
+  .msg b{ color:var(--ink); }
+  .badge{ padding:6px 10px; border-radius:999px; font-size:12px; border:1px solid color-mix(in oklab, var(--ink) 16%, transparent); }
+  .badge.ok{ color:var(--ok); }
+  .badge.fail{ color:var(--danger); }
+  .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
+
+  /* Modal simple para el tutorial */
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; padding:20px; z-index:50;
+  }
+  .modal{ max-width:680px; width:100%; background:var(--panel); color:var(--ink); border:1px solid color-mix(in oklab, var(--ink) 16%, transparent); border-radius:14px; box-shadow:var(--shadow); }
+  .modal header{ display:flex; justify-content:space-between; align-items:center; padding:14px 16px; }
+  .modal .content{ padding:0 16px 16px; color:var(--muted); }
+  .modal .content b{ color:var(--ink); }
+  .modal .content ul{ margin:8px 0 0 18px; }
+  .modal .close{ background:transparent; border:0; font-size:20px; cursor:pointer; color:var(--muted); }
+  .modal-backdrop.show{ display:flex; }
+</style>
+</head>
+<body>
+  <div class="wrap card">
+    <header>
+      <div class="title">
+        <h1>404 · Página no encontrada</h1>
+        <div class="subtitle">Mientras estás acá, probá este mini Buscaminas ⚙️ (sin dependencias, ultra liviano).</div>
+      </div>
+      <div class="controls">
+        <label>
+          <select id="level" aria-label="Nivel">
+            <option value="easy">Fácil (9×9 · 10 minas)</option>
+            <option value="medium">Medio (16×16 · 40 minas)</option>
+            <option value="hard">Difícil (30×16 · 99 minas)</option>
+          </select>
+        </label>
+        <button id="new">🔄 Nuevo</button>
+        <button id="help">❓ Tutorial</button>
+        <button id="theme">🌓 Tema</button>
+        <div class="stats">
+          <div class="pill" id="mines">💣 0 <span>minas</span></div>
+          <div class="pill" id="flags">🚩 0 <span>banderas</span></div>
+          <div class="pill" id="time">⏱ 000 <span>s</span></div>
+        </div>
+      </div>
+    </header>
+
+    <div class="board">
+      <div id="grid" class="grid" role="grid" aria-label="Tablero Buscaminas"></div>
+    </div>
+
+    <div class="status">
+      <div class="msg" id="statusMsg">Tip: clic izquierdo revela · clic derecho marca 🚩</div>
+      <div class="badge" id="stateBadge">Listo</div>
+    </div>
+  </div>
+
+  <!-- Modal Tutorial -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+      <header>
+        <strong id="mtitle">Cómo jugar al Buscaminas</strong>
+        <button class="close" id="closeModal" aria-label="Cerrar">✕</button>
+      </header>
+      <div class="content">
+        <p><b>Objetivo:</b> descubrir todas las celdas <b>sin</b> pisar una mina.</p>
+        <ul>
+          <li><b>Clic izquierdo</b>: revela una celda. Si hay un número, indica cuántas minas hay alrededor (en las 8 vecinas).</li>
+          <li><b>Clic derecho</b>: coloca o quita una <b>bandera</b> para marcar dónde creés que hay una mina.</li>
+          <li>La <b>primera jugada</b> nunca cae en mina.</li>
+          <li>Las celdas vacías se expanden automáticamente para ayudarte.</li>
+        </ul>
+        <p>Ganas cuando todas las celdas seguras están reveladas. Perdés si revelás una mina 💥.</p>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Config de niveles ----------
+  const LEVELS = {
+    easy:   { cols: 9,  rows: 9,  mines: 10 },
+    medium: { cols: 16, rows: 16, mines: 40 },
+    hard:   { cols: 30, rows: 16, mines: 99 }
+  };
+
+  // ---------- Estado global ----------
+  let cols=9, rows=9, mines=10;
+  let board = []; // 2D: {mine, revealed, flagged, number}
+  let firstClick = true, gameOver = false, revealedSafe = 0;
+  let timerId = null, timeElapsed = 0, flagsPlaced = 0;
+
+  // ---------- DOM ----------
+  const gridEl = document.getElementById("grid");
+  const levelEl = document.getElementById("level");
+  const newBtn = document.getElementById("new");
+  const minesEl = document.getElementById("mines");
+  const flagsEl = document.getElementById("flags");
+  const timeEl  = document.getElementById("time");
+  const statusMsg = document.getElementById("statusMsg");
+  const stateBadge = document.getElementById("stateBadge");
+  const boardEl = document.querySelector(".board");
+  const helpBtn = document.getElementById("help");
+  const modal = document.getElementById("modal");
+  const closeModal = document.getElementById("closeModal");
+  const themeBtn = document.getElementById("theme");
+
+  // ---------- Util ----------
+  const inBounds = (r,c)=> r>=0 && r<rows && c>=0 && c<cols;
+  const eachNeighbor = (r,c,fn)=>{
+    for(let dr=-1; dr<=1; dr++){
+      for(let dc=-1; dc<=1; dc++){
+        if(dr===0 && dc===0) continue;
+        const nr=r+dr, nc=c+dc;
+        if(inBounds(nr,nc)) fn(nr,nc);
+      }
+    }
+  };
+
+  // Ajusta el tamaño de celda para que el tablero entre en el ancho disponible
+  function resizeCells(){
+    const gap = 6;                // debe coincidir con --gap
+    const gridPadding = 24;       // padding:12px *2
+    const boardPad = 36;          // .board padding 18*2
+    const available = Math.max(260, boardEl.clientWidth - boardPad); // ancho real útil
+    const maxCell = 34, minCell = 20;
+    const totalGaps = (cols - 1) * gap;
+    let size = Math.floor((available - totalGaps - gridPadding) / cols);
+    size = Math.max(minCell, Math.min(maxCell, size));
+    document.documentElement.style.setProperty('--cell-size', size + 'px');
+  }
+
+  function init(levelKey="easy"){
+    const L = LEVELS[levelKey] || LEVELS.easy;
+    cols = L.cols; rows = L.rows; mines = L.mines;
+
+    // Reset estado
+    board = Array.from({length: rows}, _=> Array.from({length: cols}, _=> ({
+      mine:false, revealed:false, flagged:false, number:0
+    })));
+    firstClick = true; gameOver = false; revealedSafe = 0;
+    flagsPlaced = 0; timeElapsed=0; stopTimer(); updateTimer();
+    flagsEl.innerHTML = `🚩 ${flagsPlaced} <span>banderas</span>`;
+    minesEl.innerHTML = `💣 ${mines} <span>minas</span>`;
+    stateBadge.textContent = "Listo"; stateBadge.className = "badge";
+    statusMsg.innerHTML = `Tip: clic izquierdo revela · clic derecho marca 🚩`;
+
+    // Render grid
+    gridEl.style.gridTemplateColumns = `repeat(${cols}, var(--cell-size))`;
+    gridEl.style.gridTemplateRows = `repeat(${rows}, var(--cell-size))`;
+    gridEl.innerHTML = "";
+    for(let r=0;r<rows;r++){
+      for(let c=0;c<cols;c++){
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.setAttribute("role","gridcell");
+        cell.setAttribute("aria-label", `Celda ${r+1},${c+1}`);
+        cell.dataset.r = r; cell.dataset.c = c;
+        cell.addEventListener("click", onLeftClick);
+        cell.addEventListener("contextmenu", onRightClick);
+        gridEl.appendChild(cell);
+      }
+    }
+    resizeCells(); // <- calcula tamaño ideal
+  }
+
+  function startTimer(){
+    if(timerId) return;
+    timerId = setInterval(()=>{ timeElapsed++; updateTimer(); }, 1000);
+  }
+  function stopTimer(){ if(timerId){ clearInterval(timerId); timerId=null; } }
+  function updateTimer(){ timeEl.innerHTML = `⏱ ${String(timeElapsed).padStart(3,"0")} <span>s</span>`; }
+
+  // Minas y números
+  function placeMines(excludeR, excludeC){
+    const spots = [];
+    for(let r=0;r<rows;r++){
+      for(let c=0;c<cols;c++){
+        if(r===excludeR && c===excludeC) continue;
+        spots.push([r,c]);
+      }
+    }
+    for(let i=spots.length-1;i>0;i--){
+      const j = (Math.random()* (i+1)) | 0;
+      [spots[i], spots[j]] = [spots[j], spots[i]];
+    }
+    for(let i=0;i<mines;i++){
+      const [r,c] = spots[i];
+      board[r][c].mine = true;
+    }
+    for(let r=0;r<rows;r++){
+      for(let c=0;c<cols;c++){
+        if(board[r][c].mine) continue;
+        let n=0; eachNeighbor(r,c,(nr,nc)=>{ if(board[nr][nc].mine) n++; });
+        board[r][c].number = n;
+      }
+    }
+  }
+
+  // Interacciones
+  function onLeftClick(e){
+    if(gameOver) return;
+    const cellEl = e.currentTarget;
+    const r = +cellEl.dataset.r, c = +cellEl.dataset.c;
+
+    if(firstClick){
+      placeMines(r,c); // primera jugada nunca pisa mina
+      firstClick = false; startTimer();
+    }
+    const cell = board[r][c];
+    if(cell.flagged || cell.revealed) return;
+
+    if(cell.mine){ revealMineHit(r,c); endGame(false); return; }
+    revealSafe(r,c); checkWin();
+  }
+
+  function onRightClick(e){
+    e.preventDefault();
+    if(gameOver) return;
+    const r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
+    const cell = board[r][c];
+    if(cell.revealed) return;
+    cell.flagged = !cell.flagged;
+    flagsPlaced += cell.flagged ? 1 : -1;
+    flagsEl.innerHTML = `🚩 ${flagsPlaced} <span>banderas</span>`;
+    getCellEl(r,c).classList.toggle("flag", cell.flagged);
+  }
+
+  function getCellEl(r,c){ return gridEl.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`); }
+
+  function revealSafe(r,c){
+    const stack = [[r,c]];
+    while(stack.length){
+      const [cr, cc] = stack.pop();
+      const cell = board[cr][cc];
+      const dom = getCellEl(cr,cc);
+      if(cell.revealed || cell.flagged) continue;
+      cell.revealed = true; dom.classList.add("revealed");
+      if(!cell.mine) revealedSafe++;
+      const n = cell.number;
+      if(n>0){ dom.textContent = n; dom.classList.add(`num${n}`); }
+      else{
+        dom.classList.add("num0");
+        eachNeighbor(cr,cc,(nr,nc)=>{
+          if(!board[nr][nc].revealed && !board[nr][nc].mine){ stack.push([nr,nc]); }
+        });
+      }
+    }
+  }
+
+  function revealMineHit(r,c){
+    for(let i=0;i<rows;i++){
+      for(let j=0;j<cols;j++){
+        const cell = board[i][j];
+        if(cell.mine){
+          const dom = getCellEl(i,j);
+          dom.classList.add("revealed","mine");
+          dom.textContent = "💣";
+        }
+      }
+    }
+    const hit = getCellEl(r,c);
+    hit.style.background = "color-mix(in oklab, var(--danger) 35%, transparent)";
+    hit.style.borderColor = "color-mix(in oklab, var(--danger) 50%, transparent)";
+  }
+
+  function endGame(win){
+    gameOver = true; stopTimer();
+    if(win){
+      stateBadge.textContent = "¡Ganaste!"; stateBadge.className = "badge ok";
+      statusMsg.innerHTML = `Crack total. <b>Resuelto en ${timeElapsed}s</b>. ¿Una más?`;
+    }else{
+      stateBadge.textContent = "Perdiste"; stateBadge.className = "badge fail";
+      statusMsg.innerHTML = `💥 Pisaste una mina. Probá de nuevo.`;
+    }
+  }
+
+  function checkWin(){
+    const totalSafe = rows*cols - mines;
+    if(revealedSafe >= totalSafe){
+      for(let r=0;r<rows;r++){
+        for(let c=0;c<cols;c++){
+          const cell = board[r][c];
+          const dom = getCellEl(r,c);
+          if(cell.mine && !cell.revealed){
+            dom.classList.add("revealed","mine");
+            dom.textContent = "🚩"; dom.style.color = "var(--ok)";
+          }
+        }
+      }
+      endGame(true);
+    }
+  }
+
+  // ---------- Eventos UI ----------
+  levelEl.addEventListener("change", ()=> { init(levelEl.value); });
+  newBtn.addEventListener("click", ()=> init(levelEl.value));
+  gridEl.addEventListener("dragstart", e=> e.preventDefault());
+  gridEl.addEventListener("mousedown", e=> e.preventDefault());
+  window.addEventListener("resize", resizeCells);
+
+  // Tutorial (modal)
+  helpBtn.addEventListener("click", ()=> modal.classList.add("show"));
+  closeModal.addEventListener("click", ()=> modal.classList.remove("show"));
+  modal.addEventListener("click", (e)=>{ if(e.target===modal) modal.classList.remove("show"); });
+
+  // Tema (oscuro/claro)
+  const THEME_KEY = "ppm_theme";
+  function applyTheme(t){
+    document.documentElement.setAttribute("data-theme", t);
+    try{ localStorage.setItem(THEME_KEY, t); }catch{}
+  }
+  function toggleTheme(){
+    const current = document.documentElement.getAttribute("data-theme") || "dark";
+    applyTheme(current === "dark" ? "light" : "dark");
+  }
+  themeBtn.addEventListener("click", toggleTheme);
+  // Cargar preferencia
+  (function(){
+    let saved = null;
+    try{ saved = localStorage.getItem(THEME_KEY); }catch{}
+    applyTheme(saved || "dark");
+  })();
+
+  // ---------- Inicio ----------
+  init("easy");
+})();
+</script>
+</body>
+</html>
